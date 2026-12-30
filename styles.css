@@ -459,6 +459,9 @@ input[type="checkbox"] { accent-color: var(--green); }
 .weekgrid .wg-day { fill: var(--grid-ink); }
 .weekgrid .wg-gap { fill: var(--grid-faint); }
 .weekgrid .wg-gap-line { stroke: var(--grid-strong); }
+.weekgrid-vertical { max-width: 780px; margin: 0 auto; }
+.weekgrid .wg-band { fill: var(--sunken); }
+.weekgrid .wg-band-alt { fill: transparent; }
 .weekgrid text { font-family: var(--font-ui); }
 
 .reg-table td { font-size: 14px; }
@@ -554,6 +557,8 @@ input[type="checkbox"] { accent-color: var(--green); }
   .card, .panel { border: none; padding: 0; box-shadow: none; }
   .grid-card { padding: 0; }
   .weekgrid { width: 156mm !important; height: 186mm !important; display: block; margin: 0 auto; break-inside: avoid; }
+  .weekgrid-vertical { width: 172mm !important; height: auto !important; }
+  .weekgrid .wg-band { fill: #F5F2E9; }
   .print-sheet[data-pocket="false"] .grid-head { display: flex !important; margin-bottom: 3mm; }
   .print-sheet[data-pocket="false"] .grid-title { font-size: 13pt; }
   .print-sheet[data-pocket="false"] .grid-head .muted { font-size: 8pt; }
