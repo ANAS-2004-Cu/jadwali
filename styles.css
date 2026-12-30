@@ -702,3 +702,9 @@ input[type="checkbox"] { accent-color: var(--green); }
 .theme-picker { flex-direction: column; align-items: stretch; gap: 10px; }
 .theme-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .theme-group-label { font-size: 12.5px; color: var(--muted); min-width: 58px; }
+.theme-group > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.theme-group > summary::-webkit-details-marker { display: none; }
+.theme-group > summary::after { content: "▾"; font-size: 11px; color: var(--muted); }
+.theme-group:not([open]) > summary::after { content: "▸"; }
+.theme-group-count { font-size: 11px; color: var(--faint); background: var(--surface-2); border-radius: 999px; padding: 1px 6px; }
+.theme-group[open] { margin-bottom: 2px; }
