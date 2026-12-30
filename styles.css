@@ -618,6 +618,11 @@ input[type="checkbox"] { accent-color: var(--green); }
   .grid-card { padding: 0; }
   .weekgrid { width: 156mm !important; height: 186mm !important; display: block; margin: 0 auto; break-inside: avoid; }
   .weekgrid-vertical { width: 172mm !important; height: auto !important; }
+  /* the phone family prints scaled onto one A4 page */
+  .phonesheet { width: 132mm !important; height: auto !important; display: block; margin: 0 auto; break-inside: avoid; }
+  .print-sheet:has(.sheetwrap.is-mobile) .regs-card,
+  .print-sheet:has(.sheetwrap.is-mobile) .grid-head { display: none !important; }
+  .print-sheet:has(.sheetwrap.is-mobile) .content { padding: 0 !important; }
   .print-sheet[data-pocket="false"] .grid-head { display: flex !important; margin-bottom: 3mm; }
   .print-sheet[data-pocket="false"] .grid-title { font-size: 13pt; }
   .print-sheet[data-pocket="false"] .grid-head .muted { font-size: 8pt; }
@@ -708,3 +713,6 @@ input[type="checkbox"] { accent-color: var(--green); }
 .theme-group:not([open]) > summary::after { content: "▸"; }
 .theme-group-count { font-size: 11px; color: var(--faint); background: var(--surface-2); border-radius: 999px; padding: 1px 6px; }
 .theme-group[open] { margin-bottom: 2px; }
+.family-tabs { display: inline-flex; gap: 6px; background: var(--surface-2); padding: 4px; border-radius: 999px; align-self: flex-start; }
+.family-tab { border: none; background: none; font: inherit; font-size: 13.5px; color: var(--ink-2); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
+.family-tab.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
