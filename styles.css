@@ -359,8 +359,8 @@ kbd, .kbd {
 .howto-rules { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; color: var(--muted); }
 .howto-rules li { padding-inline-start: 14px; position: relative; }
 .howto-rules li::before { content: "·"; position: absolute; inset-inline-start: 0; color: var(--green); font-weight: 700; }
-.howto ol { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
-.howto li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--ink-2); }
+.howto-list > li { font-size: 15px; color: var(--ink-2); }
+.howto-rules li { display: block; }
 .step-n {
   width: 26px; height: 26px; border-radius: 999px; background: var(--surface);
   border: 1px solid var(--border-strong); display: grid; place-items: center;
