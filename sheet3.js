@@ -1,7 +1,9 @@
-// ثلاثة تصاميم تصدير جديدة: تحريري، نيون بنفسجي، ملصق الحرم.
-// كل واحد بيرجع SVG كامل من نفس البيانات، ومفيش أي حاجة خارجية.
+// محرك تصدير جدولي واحد لسبعتاشر تصميم.
+// كل تصميم = عائلة شكلية (رأس يوم + حاوية صف) + لوحة ألوان + خطوط عربية حقيقية.
+// الهيكل ثابت: اليوم | المادة | الوقت | المجموعة | المكان — من اليمين للشمال.
 const AR = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة"];
 const EN = ["SATURDAY","SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY"];
+
 function kindLabel(k) {
   const s = String(k == null ? "" : k);
   if (s === "ت" || s.includes("سكشن") || s === "section") return "سكشن";
@@ -9,183 +11,587 @@ function kindLabel(k) {
   return "محاضرة";
 }
 const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hhmm(min) {
-  const h = Math.floor(min / 60), m = min % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}:${m < 10 ? "0" + m : m}`;
-}
+function hhmm(min) { const h = Math.floor(min / 60), m = min % 60; return `${h % 12 === 0 ? 12 : h % 12}:${m < 10 ? "0" + m : m}`; }
 function mark(min) { return Math.floor(min / 60) < 12 ? "ص" : "م"; }
-function timeRange(a, b) {
-  return mark(a) === mark(b) ? `${hhmm(a)} – ${hhmm(b)} ${mark(b)}` : `${hhmm(a)} ${mark(a)} – ${hhmm(b)} ${mark(b)}`;
-}
-const W = 780, PAD = 30, RIGHT = W - PAD;
-const COL = { name: RIGHT, time: 520, group: 390, place: 296 };
+function timeRange(a, b) { return mark(a) === mark(b) ? `${hhmm(a)} – ${hhmm(b)} ${mark(b)}` : `${hhmm(a)} ${mark(a)} – ${hhmm(b)} ${mark(b)}`; }
 
-const ICON = {
-  clock: (c) => `<path d="M6 1.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8Zm0 1.3v3.3l2 1.2" fill="none" stroke="${c}" stroke-width="1.1" stroke-linecap="round"/>`,
-  group: (c) => `<circle cx="4.3" cy="3.4" r="1.7" fill="${c}"/><path d="M1.1 8.9c0-1.9 1.4-3 3.2-3s3.2 1.1 3.2 3Z" fill="${c}"/><circle cx="8.3" cy="3.9" r="1.3" fill="${c}" opacity=".65"/><path d="M7 6.9c1.7 0 3.2.9 3.2 2.6H7.6c0-1-.2-1.9-.6-2.6Z" fill="${c}" opacity=".65"/>`,
-  pin: (c) => `<path d="M6 1.2c-2 0-3.6 1.6-3.6 3.6 0 2.6 3.6 6.2 3.6 6.2s3.6-3.6 3.6-6.2c0-2-1.6-3.6-3.6-3.6Zm0 4.9a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z" fill="${c}"/>`
-};
-function icon(kind, x, y, color) {
-  return `<g transform="translate(${x} ${y})">${ICON[kind](color)}</g>`;
-}
+// لون المادة: ثابت حسب الكود، مش حسب ترتيب الصف
+function hash(s) { let h = 5381; const t = String(s || ""); for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h; }
+function courseColor(code, accents) { return accents[hash(code) % accents.length]; }
+
 function groups(blocks) {
   const by = new Map();
-  (blocks || []).forEach(b => {
-    if (!by.has(b.day)) by.set(b.day, []);
-    by.get(b.day).push(b);
-  });
+  (blocks || []).forEach(b => { if (!by.has(b.day)) by.set(b.day, []); by.get(b.day).push(b); });
   return [...by.entries()].sort((a, b) => a[0] - b[0])
     .map(([day, items]) => ({ day, items: items.slice().sort((a, b) => a.startMin - b.startMin) }))
     .filter(g => g.items.length);
 }
-function clip(s, n) { return s && s.length > n ? s.slice(0, n - 1) + "…" : (s || ""); }
-const F = { plex: "IBM Plex Sans Arabic", alex: "Alexandria", kufi: "Noto Kufi Arabic", baloo: "Baloo Bhaijaan 2", amiri: "Amiri", mono: "IBM Plex Mono" };
 
-// صف واحد: شيب النوع + الكود، اسم المادة، الوقت، المجموعة، المكان — من اليمين للشمال
-function rowContent(b, mid, o) {
+const F = { plex: "IBM Plex Sans Arabic", alex: "Alexandria", kufi: "Noto Kufi Arabic", baloo: "Baloo Bhaijaan 2", amiri: "Amiri", ruqaa: "Aref Ruqaa", mono: "IBM Plex Mono", handjet: "Handjet" };
+
+// ===== التخطيط: عمودي/أفقي بنفس الأعمدة ونفس الترتيب =====
+function layout(landscape) {
+  const W = landscape ? 1180 : 780;
+  const PAD = landscape ? 36 : 30;
+  const RIGHT = W - PAD;
+  return {
+    W, PAD, RIGHT, landscape,
+    col: {
+      name: RIGHT,
+      time: Math.round(W * (landscape ? 0.655 : 0.667)),
+      group: Math.round(W * (landscape ? 0.485 : 0.5)),
+      place: Math.round(W * (landscape ? 0.35 : 0.379))
+    }
+  };
+}
+// عرض تقديري للنص العربي
+function tw(s, size) { return String(s || "").length * size * 0.54; }
+// المكان: ما يتقصّش أبدًا — يلتف سطرين لو محتاج
+function placeLines(place, size, avail) {
+  const p = String(place == null ? "" : place).trim();
+  if (!p) return [""];
+  if (tw(p, size) <= avail) return [p];
+  const words = p.split(/\s+/);
+  if (words.length === 1) return [p];
+  let best = [p], bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+    const d = Math.abs(tw(a, size) - tw(b, size));
+    if (d < bestDiff) { bestDiff = d; best = [a, b]; }
+  }
+  return best;
+}
+
+const ICON = {
+  clock: c => `<path d="M6 1.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8Zm0 1.3v3.3l2 1.2" fill="none" stroke="${c}" stroke-width="1.1" stroke-linecap="round"/>`,
+  group: c => `<circle cx="4.3" cy="3.4" r="1.7" fill="${c}"/><path d="M1.1 8.9c0-1.9 1.4-3 3.2-3s3.2 1.1 3.2 3Z" fill="${c}"/><circle cx="8.3" cy="3.9" r="1.3" fill="${c}" opacity=".6"/><path d="M7 6.9c1.7 0 3.2.9 3.2 2.6H7.6c0-1-.2-1.9-.6-2.6Z" fill="${c}" opacity=".6"/>`,
+  pin: c => `<path d="M6 1.2c-2 0-3.6 1.6-3.6 3.6 0 2.6 3.6 6.2 3.6 6.2s3.6-3.6 3.6-6.2c0-2-1.6-3.6-3.6-3.6Zm0 4.9a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z" fill="${c}"/>`
+};
+function icon(kind, x, y, color) { return `<g transform="translate(${x} ${y})">${ICON[kind](color)}</g>`; }
+
+// ===== صف البيانات: شيب النوع+الكود، الوقت، المجموعة، المكان (كامل بدون قص) =====
+function rowData(b, mid, t, lay, o) {
+  const acc = (t.cmap && t.cmap.get(b.code)) || courseColor(b.code, t.accents);
   const kind = kindLabel(b.kind);
   const tag = `${kind} ${b.code}`;
-  const pillW = Math.max(74, 16 + tag.length * o.pillSize * 0.56);
-  const pillX = COL.name - pillW;
+  const pillSize = o.pillSize || 10;
+  const pillW = Math.max(72, 18 + tw(tag, pillSize));
+  const pillX = lay.col.name - pillW;
+  const pillH = o.pillH || 19;
   let s = "";
-  if (o.pillStyle === "fill") s += `<rect x="${pillX}" y="${mid - o.pillH / 2}" width="${pillW}" height="${o.pillH}" rx="${o.pillR}" fill="${o.pillFill}"/>`;
-  if (o.pillStyle === "outline") s += `<rect x="${pillX}" y="${mid - o.pillH / 2}" width="${pillW}" height="${o.pillH}" rx="${o.pillR}" fill="none" stroke="${o.pillStroke}" stroke-width="1.1"/>`;
-  s += `<text x="${pillX + pillW / 2}" y="${mid + o.pillSize * 0.36}" text-anchor="middle" direction="rtl" font-family="${o.fontUi}" font-size="${o.pillSize}" font-weight="700" fill="${o.pillInk}">${esc(tag)}</text>`;
-  const nameX = pillX - 10;
-  if (b.name) s += `<text x="${nameX}" y="${mid + o.nameSize * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontName}" font-size="${o.nameSize}" font-weight="700" fill="${o.ink}">${esc(clip(b.name, 17))}</text>`;
+  if (o.pill === "fill") s += `<rect x="${pillX}" y="${mid - pillH / 2}" width="${pillW}" height="${pillH}" rx="${o.pillR || 2}" fill="${acc}"/>`;
+  if (o.pill === "outline") s += `<rect x="${pillX}" y="${mid - pillH / 2}" width="${pillW}" height="${pillH}" rx="${o.pillR || 2}" fill="${o.pillBg || "none"}" stroke="${acc}" stroke-width="1.2"/>`;
+  if (o.pill === "bar") s += `<rect x="${lay.col.name - 4}" y="${mid - pillH / 2}" width="4" height="${pillH}" fill="${acc}"/>`;
+  const pillInk = o.pill === "fill" ? t.onAccent : (o.pillInk || acc);
+  s += `<text x="${pillX + pillW / 2}" y="${mid + pillSize * 0.36}" text-anchor="middle" direction="rtl" font-family="${o.fontUi}" font-size="${pillSize}" font-weight="700" fill="${pillInk}">${esc(tag)}</text>`;
 
-  const tR = COL.time + 14;
-  s += icon("clock", tR - 1, mid - 5.5, o.icon);
-  s += `<text x="${tR - 14}" y="${mid + o.size * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${o.size}" fill="${o.timeInk || o.ink}">${esc(timeRange(b.startMin, b.endMin))}</text>`;
-  const gR = COL.group + 14;
-  s += icon("group", gR - 1, mid - 5.5, o.icon);
-  s += `<text x="${gR - 14}" y="${mid + o.size * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${o.size}" fill="${o.ink}">${esc(b.group || "")}</text>`;
-  const pR = COL.place + 14;
-  s += icon("pin", pR - 1, mid - 5.5, o.icon);
-  s += `<text x="${pR - 14}" y="${mid + o.size * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${o.size}" fill="${o.sub}">${esc(clip(b.place, 16))}</text>`;
-  return s;
+  const size = o.size || 11.5;
+  const tR = lay.col.time + 14;
+  s += icon("clock", tR - 1, mid - 5.5, o.icon || t.sub);
+  s += `<text x="${tR - 14}" y="${mid + size * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${size}" fill="${o.ink || t.ink}">${esc(timeRange(b.startMin, b.endMin))}</text>`;
+  const gR = lay.col.group + 14;
+  s += icon("group", gR - 1, mid - 5.5, o.icon || t.sub);
+  s += `<text x="${gR - 14}" y="${mid + size * 0.36}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${size}" fill="${o.ink || t.ink}">${esc(b.group || "")}</text>`;
+
+  // المكان: كامل، سطر أو سطرين، ومش بيتقص
+  const pR = lay.col.place + 14;
+  const avail = lay.col.place - lay.PAD - 16;
+  const lines = placeLines(b.place, size, avail);
+  s += icon("pin", pR - 1, mid - 5.5, o.icon || t.sub);
+  lines.forEach((ln, i) => {
+    const y = lines.length === 1 ? mid + size * 0.36 : mid + (i === 0 ? -1 : size + 4);
+    s += `<text x="${pR - 14}" y="${y}" text-anchor="start" direction="rtl" font-family="${o.fontUi}" font-size="${size}" fill="${o.sub || t.sub}">${esc(ln)}</text>`;
+  });
+  return { svg: s, color: acc, tall: lines.length > 1 };
 }
-function titleLines(t) {
-  const w = String(t || "جدول الأسبوع").trim().split(/\s+/);
-  if (w.length <= 1) return [String(t || "جدول الأسبوع"), ""];
-  if (String(t).length <= 16) return [String(t), ""];
-  const half = Math.ceil(w.length / 2);
-  return [w.slice(0, half).join(" "), w.slice(half).join(" ")];
+function rowHeight(b, lay, base) {
+  const avail = lay.col.place - lay.PAD - 16;
+  return placeLines(b.place, 11.5, avail).length > 1 ? base + 12 : base;
 }
-// ===== ١ · تحريري =====
-function renderEdit(d) {
-  const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
-  const ROW = 34, HEAD = 30, GAP = 20;
-  let y = 178; const body = [];
-  const COLS = ["#B03A2E", "#16224A", "#2E6B4F", "#C08A2E"];
+// رأس الصفحة: مساحة محفوظة للعنوان، ومفيش حاجة بعدها بتلمسه
+function titleBlock(t, lay, o) {
+  const size = o.size || 30, lh = o.lh || size * 1.24;
+  const lines = o.lines || ["جدول المحاضرات", "الأسبوعي"];
+  const top = o.top || 58;
+  let s = "";
+  lines.forEach((ln, i) => {
+    if (!ln) return;
+    s += `<text x="${lay.RIGHT - (o.dx || 0)}" y="${top + i * lh}" text-anchor="start" direction="rtl" font-family="${o.font}" font-size="${size}" font-weight="${o.weight || 700}" fill="${o.fill}"${o.extra || ""}>${esc(ln)}</text>`;
+  });
+  return { svg: s, bottom: top + (lines.filter(Boolean).length - 1) * lh + size * 0.42 };
+}
+function footerLine(t, lay, o) {
+  return `<text x="${lay.RIGHT}" y="${o.y}" text-anchor="start" direction="rtl" font-family="${o.font || F.plex}" font-size="9.5" fill="${o.fill}">جدولي · ${esc(o.title || "")}</text>
+    <text x="${lay.PAD}" y="${o.y}" text-anchor="start" direction="ltr" font-family="${o.mono || F.mono}" font-size="9.5" fill="${o.fill}">${o.count} SLOTS · ${o.courses} COURSES</text>`;
+}
+// ===== عائلة ١ · ريبون (تحريري) =====
+function fRibbon(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, HEAD = 30, GAP = 20;
+  let y = 150; const body = [];
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 31, top: 60, lh: 40 });
+  y = Math.max(y, tb.bottom + 46);
+  body.push(tb.svg);
+  body.push(`<line x1="${lay.PAD + 84}" x2="${lay.RIGHT - 4}" y1="${y - 34}" y2="${y - 34}" stroke="${t.ink}" stroke-width="1.4"/>`);
   gs.forEach((g, i) => {
-    const c = COLS[i % COLS.length];
-    const h = HEAD + g.items.length * ROW;
-    body.push(`<rect x="${PAD}" y="${y + HEAD}" width="${RIGHT - PAD}" height="${h - HEAD}" fill="#FFFDF8" stroke="${c}" stroke-width="1.2"/>`);
-    body.push(`<path d="M${PAD} ${y} H${RIGHT} V${y + HEAD} H${PAD + 18} L${PAD} ${y + HEAD / 2} Z" fill="${c}"/>`);
-    body.push(`<text x="${RIGHT - 14}" y="${y + HEAD / 2 + 6}" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="16" font-weight="700" fill="#FBF8F1">${AR[g.day - 1]}</text>`);
-    body.push(`<text x="${PAD + 30}" y="${y + HEAD / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="10" font-weight="600" letter-spacing="1.6" fill="#FBF8F1" opacity=".92">${EN[g.day - 1]}</text>`);
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<rect x="${lay.PAD}" y="${y + HEAD}" width="${lay.RIGHT - lay.PAD}" height="${g.items.reduce((a, b) => a + rowHeight(b, lay, ROW), 0)}" fill="${t.rowFill}" stroke="${dc}" stroke-width="1.2"/>`);
+    body.push(`<path d="M${lay.PAD} ${y} H${lay.RIGHT} V${y + HEAD} H${lay.PAD + 18} L${lay.PAD} ${y + HEAD / 2} Z" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - 14}" y="${y + HEAD / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="16" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 30}" y="${y + HEAD / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="10" font-weight="600" letter-spacing="1.6" fill="${t.headerInk}" opacity=".92">${EN[g.day - 1]}</text>`);
     let ry = y + HEAD;
     g.items.forEach((b, j) => {
-      if (j > 0) body.push(`<line x1="${PAD}" x2="${RIGHT}" y1="${ry}" y2="${ry}" stroke="${c}" stroke-opacity=".3" stroke-width="1"/>`);
-      body.push(rowContent(b, ry + ROW / 2, { ink: "#16224A", sub: "#3A4468", pillStyle: "fill", pillFill: c, pillInk: "#FBF8F1", pillH: 19, pillR: 2, pillSize: 10, size: 11.5, nameSize: 13, fontUi: F.plex, fontName: F.amiri, icon: c }));
-      ry += ROW;
+      const rh = rowHeight(b, lay, ROW);
+      if (j > 0) body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${dc}" stroke-opacity=".3" stroke-width="1"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "fill", pillSize: 10, pillH: 19, pillR: 2, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
     });
     y = ry + GAP;
   });
   const h = y + 46;
   let deco = "";
-  for (let ty = 150; ty < h - 60; ty += 13) deco += `<line x1="${PAD - 16}" x2="${PAD - 16 + (ty % 26 === 0 ? 9 : 5)}" y1="${ty}" y2="${ty}" stroke="#B9AE96" stroke-width=".8"/>`;
-  const seal = `<g transform="translate(${PAD + 34} 54)"><circle r="22" fill="none" stroke="#16224A" stroke-width="1.1"/>${Array.from({ length: 24 }, (_, k) => `<line x1="0" y1="-19" x2="0" y2="-16" stroke="#16224A" stroke-width=".9" transform="rotate(${k * 15})"/>`).join("")}<text y="4" text-anchor="middle" font-family="${F.plex}" font-size="8" font-weight="700" fill="#16224A">2026</text></g>`;
-  const head = `<rect x="13" y="13" width="${W - 26}" height="${h - 26}" fill="none" stroke="#16224A" stroke-width="1"/>
-    <rect x="19" y="19" width="${W - 38}" height="${h - 38}" fill="none" stroke="#C9C0AC" stroke-width=".6"/>
-    ${seal}${deco}
-    <text x="${RIGHT - 4}" y="60" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l1)}</text>
-    ${l2 ? `<text x="${RIGHT - 4}" y="100" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l2)}</text>` : ""}
-    <line x1="${PAD + 84}" x2="${RIGHT - 4}" y1="144" y2="144" stroke="#16224A" stroke-width="1.4"/>`;
-  const foot = `<line x1="${PAD}" x2="${RIGHT}" y1="${h - 34}" y2="${h - 34}" stroke="#16224A" stroke-width="1"/>
-    <text x="${RIGHT}" y="${h - 20}" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="9" fill="#6B6A5E">جدولي · ${esc(d.title || "")}</text>
-    <text x="${PAD}" y="${h - 20}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="9" fill="#6B6A5E">${(d.blocks || []).length} SLOTS</text>`;
-  return { w: W, h, inner: `<rect width="${W}" height="${h}" fill="#F4F0E7"/>${head}${body.join("")}${foot}` };
+  for (let ty = 150; ty < h - 60; ty += 13) deco += `<line x1="${lay.PAD - 16}" x2="${lay.PAD - 16 + (ty % 26 === 0 ? 9 : 5)}" y1="${ty}" y2="${ty}" stroke="${t.deco}" stroke-width=".8"/>`;
+  const seal = `<g transform="translate(${lay.PAD + 34} 54)"><circle r="22" fill="none" stroke="${t.ink}" stroke-width="1.1"/>${Array.from({ length: 24 }, (_, k) => `<line x1="0" y1="-19" x2="0" y2="-16" stroke="${t.ink}" stroke-width=".9" transform="rotate(${k * 15})"/>`).join("")}<text y="4" text-anchor="middle" font-family="${F.mono}" font-size="8" font-weight="700" fill="${t.ink}">2026</text></g>`;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>
+    <rect x="13" y="13" width="${lay.W - 26}" height="${h - 26}" fill="none" stroke="${t.ink}" stroke-width="1"/>
+    <rect x="19" y="19" width="${lay.W - 38}" height="${h - 38}" fill="none" stroke="${t.deco}" stroke-width=".6"/>${seal}${deco}${body.join("")}
+    <line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${h - 34}" y2="${h - 34}" stroke="${t.ink}" stroke-width="1"/>
+    ${footerLine(t, lay, { y: h - 20, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
 }
-// ===== ٢ · نيون بنفسجي =====
-function renderNeon(d) {
-  const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
-  const CARD = 40, GAPR = 6, HEADH = 32, GAPD = 26;
-  let y = 214; const body = []; const segs = [];
-  const DAYC = ["#FF6B8A", "#38BDF8", "#34D399", "#FBBF24"];
-  const pills = [];
+// ===== عائلة ٢ · توهّج (نيون) =====
+function fGlow(t, d, lay) {
+  const gs = groups(d.blocks); const CARD = 40, GAPR = 6, HEADH = 32, GAPD = 26;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: "url(#tg)", size: 29, top: 70, lh: 38, extra: ` filter="url(#glow)"` });
+  let y = Math.max(214, tb.bottom + 74); const body = [tb.svg];
+  const RAILX = lay.PAD * 0.5; const segs = [];
   gs.forEach((g, i) => {
-    const c = DAYC[i % DAYC.length];
-    const pw = 300, px = (W - pw) / 2;
-    pills.push([y + HEADH / 2, c]);
-    segs.push({ pt: y, pb: y + HEADH, cb: null });
-    body.push(`<rect x="${px}" y="${y}" width="${pw}" height="${HEADH}" rx="${HEADH / 2}" fill="#0B0714" stroke="${c}" stroke-width="1.5" filter="url(#glow)"/>`);
-    body.push(`<text x="${W / 2}" y="${y + HEADH / 2 + 7}" text-anchor="middle" direction="rtl" font-family="${F.kufi}" font-size="17" font-weight="700" fill="${c}">${AR[g.day - 1]} · ${EN[g.day - 1]}</text>`);
+    const dc = t.dayColors[i % t.dayColors.length];
+    const pw = Math.min(320, lay.W * 0.42), px = (lay.W - pw) / 2;
+    segs.push({ pt: y, pb: y + HEADH, cb: null, c: dc });
+    body.push(`<rect x="${px}" y="${y}" width="${pw}" height="${HEADH}" rx="${HEADH / 2}" fill="${t.rowFill}" stroke="${dc}" stroke-width="1.5" filter="url(#glow)"/>`);
+    body.push(`<text x="${lay.W / 2}" y="${y + HEADH / 2 + 7}" text-anchor="middle" direction="rtl" font-family="${t.fontTitle}" font-size="17" font-weight="700" fill="${dc}">${AR[g.day - 1]} · ${EN[g.day - 1]}</text>`);
     let ry = y + HEADH + 12;
-    g.items.forEach((b) => {
-      body.push(`<rect x="${PAD}" y="${ry}" width="${RIGHT - PAD}" height="${CARD}" rx="11" fill="rgba(255,255,255,.045)" stroke="rgba(255,255,255,.13)" stroke-width="1"/>`);
-      body.push(rowContent(b, ry + CARD / 2, { ink: "#F2EEFF", sub: "#B9B0D6", timeInk: "#DCD5F2", pillStyle: "outline", pillStroke: c, pillInk: c, pillH: 20, pillR: 10, pillSize: 10, size: 11.5, nameSize: 12.5, fontUi: F.plex, fontName: F.plex, icon: c }));
-      ry += CARD + GAPR;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, CARD);
+      body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - lay.PAD}" height="${rh}" rx="11" fill="${t.rowFill}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 20, pillR: 10, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh + GAPR;
     });
     segs[segs.length - 1].cb = ry - GAPR;
     y = ry - GAPR + GAPD;
   });
   const h = y + 26;
-  let spine = "";
+  let rail = "";
   segs.forEach((sg, i) => {
-    spine += `<line x1="${W / 2}" x2="${W / 2}" y1="${sg.pb}" y2="${sg.cb}" stroke="#A78BFA" stroke-width="2" opacity=".55"/>`;
+    rail += `<line x1="${RAILX}" x2="${RAILX}" y1="${sg.pb}" y2="${sg.cb}" stroke="${sg.c}" stroke-width="2" opacity=".6"/>`;
     const nxt = segs[i + 1];
-    if (nxt) spine += `<line x1="${W / 2}" x2="${W / 2}" y1="${sg.cb}" y2="${nxt.pt}" stroke="#A78BFA" stroke-width="2" opacity=".55"/>`;
-    spine += `<circle cx="${W / 2}" cy="${sg.cb + (nxt ? (nxt.pt - sg.cb) / 2 : 0)}" r="3.2" fill="#0B0714" stroke="#A78BFA" stroke-width="1.6"/>`;
+    if (nxt) rail += `<line x1="${RAILX}" x2="${RAILX}" y1="${sg.cb}" y2="${nxt.pt}" stroke="${sg.c}" stroke-width="2" opacity=".6"/>`;
+    rail += `<circle cx="${RAILX}" cy="${sg.cb + (nxt ? (nxt.pt - sg.cb) / 2 : 0)}" r="3.2" fill="${t.bg}" stroke="${sg.c}" stroke-width="1.6"/>`;
   });
   let grid = "";
-  for (let gy = 0; gy < h; gy += 40) grid += `<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="rgba(255,255,255,.05)" stroke-width="1"/>`;
-  for (let gx = 0; gx < W; gx += 40) grid += `<line x1="${gx}" x2="${gx}" y1="0" y2="${h}" stroke="rgba(255,255,255,.05)" stroke-width="1"/>`;
+  for (let gy = 0; gy < h; gy += 40) grid += `<line x1="0" x2="${lay.W}" y1="${gy}" y2="${gy}" stroke="${t.rule}" stroke-width="1" opacity=".5"/>`;
+  for (let gx = 0; gx < lay.W; gx += 40) grid += `<line x1="${gx}" x2="${gx}" y1="0" y2="${h}" stroke="${t.rule}" stroke-width="1" opacity=".5"/>`;
   const defs = `<defs>
-    <linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C4B5FD"/><stop offset=".55" stop-color="#F472B6"/><stop offset="1" stop-color="#FDA4D4"/></linearGradient>
-    <linearGradient id="spine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6B8A"/><stop offset=".5" stop-color="#38BDF8"/><stop offset="1" stop-color="#FBBF24"/></linearGradient>
-    <radialGradient id="halo" cx=".5" cy=".2" r=".9"><stop offset="0" stop-color="#7C3AED" stop-opacity=".55"/><stop offset="1" stop-color="#0B0714" stop-opacity="0"/></radialGradient>
+    <linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${t.accents[0]}"/><stop offset=".55" stop-color="${t.accents[1]}"/><stop offset="1" stop-color="${t.accents[2]}"/></linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".2" r=".9"><stop offset="0" stop-color="${t.accentSoft}" stop-opacity=".55"/><stop offset="1" stop-color="${t.bg}" stop-opacity="0"/></radialGradient>
     <filter id="glow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>`;
-  const head = `<rect width="${W}" height="${h}" fill="#0B0714"/><rect width="${W}" height="${h}" fill="url(#halo)"/>${grid}${spine}
-    <text x="${RIGHT}" y="70" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l1)}</text>
-    ${l2 ? `<text x="${RIGHT}" y="108" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l2)}</text>` : ""}`;
-  return { w: W, h, inner: `${defs}<rect width="${W}" height="${h}" fill="#0B0714"/>${head}${body.join("")}` };
+  return { w: lay.W, h, inner: `${defs}<rect width="${lay.W}" height="${h}" fill="${t.bg}"/><rect width="${lay.W}" height="${h}" fill="url(#halo)"/>${grid}${rail}${body.join("")}` };
 }
-// ===== ٣ · ملصق الحرم =====
-function renderPoster(d) {
-  const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
-  const ROW = 36, HEADH = 30, GAP = 18;
-  let y = 218; const body = [];
+// ===== عائلة ٣ · ملصق (poster) =====
+function fPoster(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 36, HEADH = 30, GAP = 18;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 44, top: 74, lh: 50 });
+  let y = Math.max(218, tb.bottom + 40); const body = [tb.svg];
+  body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y - 50}" y2="${y - 50}" stroke="${t.ink}" stroke-width="3"/>`);
+  body.push(`<text x="${lay.PAD}" y="${y - 26}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="11" font-weight="600" letter-spacing="1.6" fill="${t.mark}">${esc(d.issued || "")}</text>`);
   gs.forEach((g, i) => {
-    body.push(`<rect x="${PAD}" y="${y}" width="${RIGHT - PAD}" height="${HEADH}" fill="#111"/>`);
-    body.push(`<rect x="${PAD}" y="${y}" width="6" height="${HEADH}" fill="#E23A16"/>`);
-    body.push(`<text x="${RIGHT - 12}" y="${y + HEADH / 2 + 7}" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="19" font-weight="800" fill="#FFFFFF">${AR[g.day - 1]}</text>`);
-    body.push(`<text x="${PAD + 18}" y="${y + HEADH / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="11" font-weight="600" letter-spacing="2.2" fill="#FFFFFF" opacity=".85">${EN[g.day - 1]}</text>`);
+    body.push(`<rect x="${lay.PAD}" y="${y}" width="${lay.RIGHT - lay.PAD}" height="${HEADH}" fill="${t.headerBg}"/>`);
+    body.push(`<rect x="${lay.PAD}" y="${y}" width="6" height="${HEADH}" fill="${t.mark}"/>`);
+    body.push(`<text x="${lay.RIGHT - 12}" y="${y + HEADH / 2 + 7}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="19" font-weight="800" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 18}" y="${y + HEADH / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="11" font-weight="600" letter-spacing="2.2" fill="${t.headerInk}" opacity=".85">${EN[g.day - 1]}</text>`);
     let ry = y + HEADH;
     g.items.forEach((b, j) => {
-      body.push(`<line x1="${PAD}" x2="${RIGHT}" y1="${ry}" y2="${ry}" stroke="#111" stroke-width="${j === 0 ? 2 : 1.4}"/>`);
-      body.push(rowContent(b, ry + ROW / 2, { ink: "#111", sub: "#111", timeInk: "#111", pillStyle: "outline", pillStroke: "#111", pillInk: "#111", pillH: 20, pillR: 3, pillSize: 10, size: 11.5, nameSize: 13, fontUi: F.plex, fontName: F.baloo, icon: "#111" }));
-      ry += ROW;
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.ink}" stroke-width="${j === 0 ? 2 : 1.4}"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 20, pillR: 3, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
     });
-    body.push(`<line x1="${PAD}" x2="${RIGHT}" y1="${ry}" y2="${ry}" stroke="#111" stroke-width="2"/>`);
+    body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.ink}" stroke-width="2"/>`);
     y = ry + GAP;
   });
   const h = y + 52;
-  const head = `<rect width="${W}" height="${h}" fill="#FFFFFF"/>
-    <text x="${RIGHT}" y="74" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="46" font-weight="800" fill="#111">${esc(l1)}</text>
-    ${l2 ? `<text x="${RIGHT}" y="124" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="46" font-weight="800" fill="#111">${esc(l2)}</text>` : ""}
-    <line x1="${PAD}" x2="${RIGHT}" y1="168" y2="168" stroke="#111" stroke-width="3"/>
-    <text x="${PAD}" y="194" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="11" font-weight="600" letter-spacing="1.6" fill="#E23A16">${esc(d.issued || "")}</text>`;
-  const foot = `<text x="${RIGHT}" y="${h - 18}" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="9.5" fill="#111">جدولي · ${esc(d.title || "")}</text>
-    <text x="${PAD}" y="${h - 18}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="9.5" fill="#111">${(d.blocks || []).length} SLOTS · ${new Set((d.blocks || []).map(b => b.code)).size} COURSES</text>`;
-  return { w: W, h, inner: `${head}${body.join("")}${foot}` };
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 18, fill: t.ink, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
 }
-export function sheet3(design, d) {
-  if (design === "edit") return renderEdit(d);
-  if (design === "neon") return renderNeon(d);
-  if (design === "poster") return renderPoster(d);
-  return null;
+// ===== عائلة ٤ · لسان (tab) =====
+function fTab(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, GAP = 22;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 27, top: 56, lh: 36 });
+  let y = Math.max(160, tb.bottom + 48); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    const w = 118, hh = 26;
+    body.push(`<path d="M${lay.RIGHT - w} ${y} H${lay.RIGHT} V${y + hh} H${lay.RIGHT - w + 8} Q${lay.RIGHT - w} ${y + hh} ${lay.RIGHT - w} ${y + hh - 8} Z" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - w / 2}" y="${y + hh / 2 + 6}" text-anchor="middle" direction="rtl" font-family="${t.fontTitle}" font-size="15" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT - w - 10}" y1="${y + hh}" y2="${y + hh}" stroke="${dc}" stroke-width="1.6"/>`);
+    let ry = y + hh + 4;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j > 0) body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.rule}" stroke-width="1" stroke-dasharray="3 4"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 18, pillR: 9, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 44;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 18, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ٥ · ملف (folder) =====
+function fFolder(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, HEADH = 34, GAP = 16;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 36 });
+  let y = Math.max(168, tb.bottom + 46); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    const tw2 = 150;
+    body.push(`<path d="M${lay.RIGHT - tw2} ${y + 8} h${tw2 - 14} a8 8 0 0 1 8 8 v${HEADH - 8} h${-tw2} v${-(HEADH - 8)} a8 8 0 0 1 8 -8 Z" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - 14}" y="${y + 8 + (HEADH - 8) / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="15" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + HEADH + 6}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" letter-spacing="1.4" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + HEADH + 12;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - lay.PAD}" height="${rh}" fill="${t.rowFill}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(`<rect x="${lay.PAD}" y="${ry}" width="4" height="${rh}" fill="${(t.cmap && t.cmap.get(b.code)) || courseColor(b.code, t.accents)}"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "bar", pillSize: 10, pillH: 18, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 44;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 18, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ٦ · طباشير (chalk) =====
+function fChalk(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 36, GAP = 24;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 30, top: 62, lh: 42 });
+  let y = Math.max(178, tb.bottom + 52); const body = [tb.svg];
+  body.push(`<path d="M${lay.PAD + 40} ${y - 34} q ${(lay.RIGHT - lay.PAD) / 2} -6 ${lay.RIGHT - lay.PAD - 40} 0" fill="none" stroke="${t.mark}" stroke-width="2" stroke-linecap="round" opacity=".8"/>`);
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<circle cx="${lay.RIGHT - 12}" cy="${y + 12}" r="4" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - 26}" y="${y + 19}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="20" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + 17}" text-anchor="start" direction="ltr" font-family="${F.handjet}" font-size="15" letter-spacing="2" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + 34;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.rule}" stroke-width="1" stroke-dasharray="1 6" stroke-linecap="round"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 19, pillR: 4, size: 12, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 40;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/><rect x="10" y="10" width="${lay.W - 20}" height="${h - 20}" fill="none" stroke="${t.rule}" stroke-width="6"/>${body.join("")}` };
+}
+// ===== عائلة ٧ · فسيفساء (mosaic) =====
+function fMosaic(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 36, GAP = 10;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 36 });
+  let y = Math.max(170, tb.bottom + 46); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<rect x="${lay.RIGHT - 58}" y="${y}" width="58" height="58" rx="6" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - 29}" y="${y + 30}" text-anchor="middle" direction="rtl" font-family="${t.fontTitle}" font-size="16" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.RIGHT - 29}" y="${y + 46}" text-anchor="middle" direction="ltr" font-family="${F.mono}" font-size="8" letter-spacing="1" fill="${t.headerInk}" opacity=".9">${EN[g.day - 1].slice(0, 3)}</text>`);
+    let ry = y + 4;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - 72}" height="${rh - 4}" rx="5" fill="${t.rowFill}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(rowData(b, ry + (rh - 4) / 2, t, lay, { pill: "fill", pillSize: 10, pillH: 18, pillR: 4, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = Math.max(ry, y + 62) + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ٨ · مسطرة (ruled) =====
+function fRuled(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 30, GAP = 20;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 27, top: 56, lh: 34 });
+  let y = Math.max(160, tb.bottom + 44); const body = [tb.svg];
+  let line = "";
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<text x="${lay.PAD + 6}" y="${y + 16}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="10" letter-spacing="1.2" fill="${dc}">${EN[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.RIGHT}" y="${y + 17}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="17" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    let ry = y + 26;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "bar", pillSize: 10, pillH: 18, size: 11.5, fontUi: F.plex }).svg);
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry + rh}" y2="${ry + rh}" stroke="${t.rule}" stroke-width="1"/>`);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  const margin = `<line x1="${lay.PAD - 12}" x2="${lay.PAD - 12}" y1="40" y2="${h - 30}" stroke="${t.mark}" stroke-width="1.2" opacity=".7"/>`;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${margin}${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ٩ · تذكرة (ticket) =====
+function fTicket(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 36, HEADH = 30, GAP = 14;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 26, top: 54, lh: 34 });
+  let y = Math.max(164, tb.bottom + 44); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<path d="M${lay.PAD} ${y} H${lay.RIGHT} V${y + HEADH} H${lay.PAD} Z" fill="${t.headerBg}" stroke="${dc}" stroke-width="1.2"/>`);
+    for (let sx = lay.PAD + 10; sx < lay.RIGHT - 10; sx += 12) body.push(`<circle cx="${sx}" cy="${y + HEADH}" r="2.4" fill="${t.bg}"/>`);
+    body.push(`<text x="${lay.RIGHT - 12}" y="${y + HEADH / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="16" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 14}" y="${y + HEADH / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="10" letter-spacing="1.8" fill="${t.headerInk}" opacity=".9">${EN[g.day - 1]}</text>`);
+    let ry = y + HEADH + 2;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry + rh}" y2="${ry + rh}" stroke="${t.rule}" stroke-width="1" stroke-dasharray="2 5"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 19, pillR: 2, size: 11.5, fontUi: F.mono }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٠ · سكة (rail) =====
+function fRail(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, GAP = 18;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 38 });
+  let y = Math.max(168, tb.bottom + 46); const body = [tb.svg];
+  const RX = lay.RIGHT - 4; const nodes = [];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    nodes.push([y + 14, dc]);
+    body.push(`<text x="${lay.RIGHT - 26}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="17" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 4}" y="${y + 18}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9.5" letter-spacing="1.6" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + 28;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j > 0) body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT - 24}" y1="${ry}" y2="${ry}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "fill", pillSize: 10, pillH: 18, pillR: 3, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  let rail = "";
+  nodes.forEach(([ny, c], i) => {
+    const next = nodes[i + 1] ? nodes[i + 1][0] - 10 : h - 40;
+    rail += `<line x1="${RX}" x2="${RX}" y1="${ny}" y2="${next}" stroke="${c}" stroke-width="1.6" opacity=".7"/>`;
+    rail += `<circle cx="${RX}" cy="${ny}" r="4" fill="${c}"/>`;
+  });
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${rail}${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١١ · مخطط (blueprint) =====
+function fBlueprint(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, HEADH = 26, GAP = 18;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 26, top: 56, lh: 34 });
+  let y = Math.max(166, tb.bottom + 44); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y + HEADH}" y2="${y + HEADH}" stroke="${dc}" stroke-width="1.4"/>`);
+    body.push(`<text x="${lay.RIGHT}" y="${y + 18}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="16" font-weight="700" fill="${dc}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + 17}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" letter-spacing="2" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + HEADH + 2;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 18, pillR: 0, size: 11.5, fontUi: F.mono }).svg);
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry + rh}" y2="${ry + rh}" stroke="${t.rule}" stroke-width="1" stroke-dasharray="6 4"/>`);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  let grid = "";
+  for (let gx = 0; gx < lay.W; gx += 24) grid += `<line x1="${gx}" x2="${gx}" y1="0" y2="${h}" stroke="${t.rule}" stroke-width=".5" opacity=".55"/>`;
+  for (let gy = 0; gy < h; gy += 24) grid += `<line x1="0" x2="${lay.W}" y1="${gy}" y2="${gy}" stroke="${t.rule}" stroke-width=".5" opacity=".55"/>`;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${grid}<rect x="10" y="10" width="${lay.W - 20}" height="${h - 20}" fill="none" stroke="${t.ink}" stroke-width="1"/>${body.join("")}` };
+}
+// ===== عائلة ١٢ · مربعات (grid) =====
+function fGrid(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, GAP = 16;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 27, top: 56, lh: 36 });
+  let y = Math.max(166, tb.bottom + 44); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<rect x="${lay.RIGHT - 26}" y="${y + 2}" width="18" height="18" fill="none" stroke="${dc}" stroke-width="1.6"/>`);
+    body.push(`<text x="${lay.RIGHT - 40}" y="${y + 17}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="17" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + 16}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" letter-spacing="1.6" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + 26;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - lay.PAD}" height="${rh}" fill="${t.rowFill}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "fill", pillSize: 10, pillH: 18, pillR: 0, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  let grid = "";
+  for (let gx = lay.PAD; gx < lay.RIGHT; gx += 18) grid += `<line x1="${gx}" x2="${gx}" y1="40" y2="${h - 30}" stroke="${t.rule}" stroke-width=".4" opacity=".5"/>`;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${grid}${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٣ · فهرس (catalog) =====
+function fCatalog(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, GAP = 14;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 38 });
+  let y = Math.max(168, tb.bottom + 46); const body = [tb.svg]; let n = 0;
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<text x="${lay.PAD}" y="${y + 22}" text-anchor="start" direction="ltr" font-family="${t.fontTitle}" font-size="26" font-weight="800" fill="${dc}">${String(i + 1).padStart(2, "0")}</text>`);
+    body.push(`<text x="${lay.RIGHT}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="18" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 46}" y="${y + 18}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" letter-spacing="1.4" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y + 28}" y2="${y + 28}" stroke="${t.ink}" stroke-width="1"/>`);
+    let ry = y + 30;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW); n++;
+      body.push(`<text x="${lay.PAD}" y="${ry + rh / 2 + 3}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" fill="${t.sub}">${String(n).padStart(2, "0")}</text>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 18, pillR: 9, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٤ · لافتة (signpost) =====
+function fSignpost(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, HEADH = 30, GAP = 16;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 27, top: 56, lh: 36 });
+  let y = Math.max(166, tb.bottom + 44); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    const w = 210, x0 = lay.RIGHT - w;
+    body.push(`<path d="M${x0} ${y} H${lay.RIGHT} V${y + HEADH} H${x0} L${x0 - 16} ${y + HEADH / 2} Z" fill="${dc}"/>`);
+    body.push(`<text x="${lay.RIGHT - 14}" y="${y + HEADH / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="16" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${x0 + 10}" y="${y + HEADH / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9.5" letter-spacing="1.6" fill="${t.headerInk}" opacity=".9">${EN[g.day - 1]}</text>`);
+    let ry = y + HEADH;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j % 2 === 0) body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - lay.PAD}" height="${rh}" fill="${t.rowFill}"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 18, pillR: 3, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٥ · مجلة (magazine) =====
+function fMagazine(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 38, GAP = 20;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 34, top: 64, lh: 44 });
+  let y = Math.max(184, tb.bottom + 50); const body = [tb.svg];
+  body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y - 22}" y2="${y - 22}" stroke="${t.ink}" stroke-width="2"/>`);
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<text x="${lay.RIGHT}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="22" font-weight="800" fill="${dc}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + 18}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="10" letter-spacing="2.4" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + 28;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j === 0) body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.ink}" stroke-width="1.6"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "bar", pillSize: 11, pillH: 20, size: 12, fontUi: F.plex }).svg);
+      ry += rh;
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.rule}" stroke-width="1"/>`);
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٦ · لوحة نتائج (scoreboard) =====
+function fScoreboard(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 36, HEADH = 30, GAP = 14;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 36 });
+  let y = Math.max(168, tb.bottom + 46); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    body.push(`<rect x="${lay.PAD}" y="${y}" width="${lay.RIGHT - lay.PAD}" height="${HEADH}" fill="${t.headerBg}"/>`);
+    body.push(`<text x="${lay.RIGHT - 14}" y="${y + HEADH / 2 + 7}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="17" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD + 14}" y="${y + HEADH / 2 + 4}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="10" letter-spacing="1.8" fill="${t.headerInk}">${EN[g.day - 1]}</text>`);
+    body.push(`<rect x="${lay.PAD}" y="${y}" width="5" height="${HEADH}" fill="${dc}"/>`);
+    let ry = y + HEADH;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j % 2 === 0) body.push(`<rect x="${lay.PAD}" y="${ry}" width="${lay.RIGHT - lay.PAD}" height="${rh}" fill="${t.rowFill}"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "fill", pillSize: 10, pillH: 18, pillR: 2, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+// ===== عائلة ١٧ · تمبر (stamp) =====
+function fStamp(t, d, lay) {
+  const gs = groups(d.blocks); const ROW = 34, GAP = 20;
+  const tb = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 28, top: 58, lh: 38 });
+  let y = Math.max(170, tb.bottom + 48); const body = [tb.svg];
+  gs.forEach((g, i) => {
+    const dc = t.dayColors[i % t.dayColors.length];
+    const w = 132;
+    body.push(`<rect x="${lay.RIGHT - w}" y="${y}" width="${w}" height="24" fill="none" stroke="${dc}" stroke-width="1.6"/>`);
+    body.push(`<rect x="${lay.RIGHT - w + 3}" y="${y + 3}" width="${w - 6}" height="18" fill="none" stroke="${dc}" stroke-width=".6"/>`);
+    body.push(`<text x="${lay.RIGHT - w / 2}" y="${y + 17}" text-anchor="middle" direction="rtl" font-family="${t.fontTitle}" font-size="14" font-weight="700" fill="${dc}">${AR[g.day - 1]}</text>`);
+    body.push(`<text x="${lay.PAD}" y="${y + 17}" text-anchor="start" direction="ltr" font-family="${F.mono}" font-size="9" letter-spacing="1.6" fill="${t.sub}">${EN[g.day - 1]}</text>`);
+    let ry = y + 28;
+    g.items.forEach((b, j) => {
+      const rh = rowHeight(b, lay, ROW);
+      if (j > 0) body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${ry}" y2="${ry}" stroke="${t.rule}" stroke-width="1"/>`);
+      body.push(rowData(b, ry + rh / 2, t, lay, { pill: "outline", pillSize: 10, pillH: 18, pillR: 3, size: 11.5, fontUi: F.plex }).svg);
+      ry += rh;
+    });
+    y = ry + GAP;
+  });
+  const h = y + 34;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/><rect x="12" y="12" width="${lay.W - 24}" height="${h - 24}" fill="none" stroke="${t.deco}" stroke-width=".8"/>${body.join("")}${footerLine(t, lay, { y: h - 14, fill: t.sub, title: d.title, count: (d.blocks || []).length, courses: new Set((d.blocks || []).map(b => b.code)).size })}` };
+}
+
+// ===== السجل: ١٧ تصميم =====
+const DARK = "#0B0F0D";
+const THEMES = {
+  night:      { fam: fRail,       name: "سهرة",       bg: "#0B0F0D", ink: "#F2F5F3", sub: "#93A29B", rule: "#1D2723", rowFill: "#141C18", headerBg: "#141C18", headerInk: "#F2F5F3", onAccent: "#0B0F0D", mark: "#7C8F6B", deco: "#1D2723", fontTitle: F.alex, accents: ["#7BD3A8", "#7FB3FF", "#FFD166", "#FF9E9E", "#C4B5FD", "#8FE3E0"], dayColors: ["#7BD3A8", "#7FB3FF", "#FFD166", "#FF9E9E"] },
+  day:        { fam: fRuled,      name: "صباح",       bg: "#FBF7ED", ink: "#17231F", sub: "#5C665F", rule: "#DCD5C4", rowFill: "#FBF7ED", headerBg: "#F1EBDF", headerInk: "#17231F", onAccent: "#FFFFFF", mark: "#C9A227", deco: "#E2DCCB", fontTitle: F.alex, accents: ["#2E6B4F", "#1F4E8C", "#8A4B1F", "#7A2E4E", "#4B5A2E", "#2E5F6B"], dayColors: ["#2E6B4F", "#1F4E8C", "#8A4B1F", "#7A2E4E"] },
+  outline:    { fam: fBlueprint,  name: "مخطّط",      bg: "#0E1A2B", ink: "#EAF1FA", sub: "#93A6BF", rule: "#22344C", rowFill: "#132238", headerBg: "#4C9AFF", headerInk: "#0E1A2B", onAccent: "#0E1A2B", mark: "#4C9AFF", deco: "#22344C", fontTitle: F.kufi, accents: ["#7FB3FF", "#2ED3A6", "#FFB020", "#FF8A8A", "#C4B5FD", "#67E8F9"], dayColors: ["#7FB3FF", "#2ED3A6", "#FFB020", "#FF8A8A"] },
+  edit:       { fam: fRibbon,     name: "تحريري",     bg: "#F6F1E7", ink: "#16224A", sub: "#3A4468", rule: "#D9D2C2", rowFill: "#FFFDF8", headerBg: "#B03A2E", headerInk: "#FBF8F1", onAccent: "#FBF8F1", mark: "#B03A2E", deco: "#C9C0AC", fontTitle: F.alex, accents: ["#B03A2E", "#16224A", "#2E6B4F", "#8A6A1F", "#6B2E52", "#1F4E6B"], dayColors: ["#B03A2E", "#16224A", "#2E6B4F", "#C08A2E"] },
+  neon:       { fam: fGlow,       name: "نيون",       bg: "#0B0714", ink: "#F2EEFF", sub: "#B9B0D6", rule: "rgba(255,255,255,.13)", rowFill: "rgba(255,255,255,.045)", headerBg: "#0B0714", headerInk: "#F2EEFF", onAccent: "#0B0714", mark: "#A78BFA", deco: "#1B1030", accentSoft: "#7C3AED", fontTitle: F.kufi, accents: ["#FF6B8A", "#38BDF8", "#34D399", "#FBBF24", "#C4B5FD", "#F472B6"], dayColors: ["#FF6B8A", "#38BDF8", "#34D399", "#FBBF24"] },
+  warm:       { fam: fFolder,     name: "كرافت",      bg: "#F2E7D5", ink: "#3A2C1E", sub: "#7A6650", rule: "#D8C7AC", rowFill: "#FBF4E8", headerBg: "#C08A4A", headerInk: "#FFFDF8", onAccent: "#FFFDF8", mark: "#8A5A2B", deco: "#D8C7AC", fontTitle: F.alex, accents: ["#8A5A2B", "#2F5D50", "#7A3B2E", "#3F4A6B", "#6B5B1F", "#5A3E6B"], dayColors: ["#8A5A2B", "#2F5D50", "#7A3B2E", "#3F4A6B"] },
+  lab:        { fam: fGrid,       name: "مختبر",      bg: "#F7FAFB", ink: "#12303A", sub: "#5A7681", rule: "#CFE0E6", rowFill: "#FFFFFF", headerBg: "#0E6E7A", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#0E6E7A", deco: "#CFE0E6", fontTitle: F.plex, accents: ["#0E6E7A", "#1F4E8C", "#8A4B1F", "#7A2E4E", "#4B5A2E", "#6B3FA0"], dayColors: ["#0E6E7A", "#1F4E8C", "#8A4B1F", "#7A2E4E"] },
+  poster:     { fam: fPoster,     name: "ملصق الحرم", bg: "#FFFFFF", ink: "#111111", sub: "#3A3A3A", rule: "#DDDDDD", rowFill: "#FFFFFF", headerBg: "#111111", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#E23A16", deco: "#DDDDDD", fontTitle: F.baloo, accents: ["#111111", "#E23A16", "#1F4E8C", "#2E6B4F", "#7A2E4E", "#8A6A1F"], dayColors: ["#111111", "#111111", "#111111", "#111111"] },
+  index:      { fam: fCatalog,    name: "فهرس",       bg: "#FCFBF7", ink: "#1B1B1B", sub: "#6A6A6A", rule: "#E3E1D8", rowFill: "#FFFFFF", headerBg: "#1B1B1B", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#1B1B1B", deco: "#E3E1D8", fontTitle: F.alex, accents: ["#1F4E8C", "#B03A2E", "#2E6B4F", "#8A6A1F", "#6B2E52", "#0E6E7A"], dayColors: ["#1F4E8C", "#B03A2E", "#2E6B4F", "#8A6A1F"] },
+  station:    { fam: fSignpost,   name: "محطة",       bg: "#F4F6F8", ink: "#14202B", sub: "#5C6B78", rule: "#DCE3E9", rowFill: "#EAEFF3", headerBg: "#14202B", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#D98324", deco: "#DCE3E9", fontTitle: F.kufi, accents: ["#14202B", "#D98324", "#1F4E8C", "#2E6B4F", "#7A2E4E", "#0E6E7A"], dayColors: ["#14202B", "#1F4E8C", "#2E6B4F", "#7A2E4E"] },
+  mag:        { fam: fMagazine,   name: "مجلة",       bg: "#FFFDF9", ink: "#12100E", sub: "#6B6660", rule: "#E0DAD0", rowFill: "#FFFDF9", headerBg: "#12100E", headerInk: "#FFFDF9", onAccent: "#FFFDF9", mark: "#C0402B", deco: "#E0DAD0", fontTitle: F.alex, accents: ["#C0402B", "#12100E", "#1F4E8C", "#2E6B4F", "#8A6A1F", "#6B2E52"], dayColors: ["#C0402B", "#1F4E8C", "#2E6B4F", "#8A6A1F"] },
+  score:      { fam: fScoreboard, name: "ملعب",       bg: "#F2F2EC", ink: "#101010", sub: "#5A5A52", rule: "#D5D5CC", rowFill: "#EAEAE2", headerBg: "#0B7A3B", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#FF5A1F", deco: "#D5D5CC", fontTitle: F.alex, accents: ["#0B7A3B", "#FF5A1F", "#1F4E8C", "#B03A2E", "#8A6A1F", "#6B2E52"], dayColors: ["#0B7A3B", "#FF5A1F", "#1F4E8C", "#B03A2E"] },
+  skleaf:     { fam: fStamp,      name: "تمبر",       bg: "#FBF7F1", ink: "#2E2422", sub: "#6E5E58", rule: "#E7DCD1", rowFill: "#FBF7F1", headerBg: "#7C8F6B", headerInk: "#FBF7F1", onAccent: "#FBF7F1", mark: "#4F5F42", deco: "#C9B7A6", fontTitle: F.amiri, accents: ["#4F5F42", "#8A5A2B", "#7A2E4E", "#1F4E8C", "#6B5B1F", "#5A3E6B"], dayColors: ["#4F5F42", "#8A5A2B", "#7A2E4E", "#1F4E8C"] },
+  skscrap:    { fam: fTab,        name: "قصاصة",      bg: "#F3ECFF", ink: "#2A2238", sub: "#6B5A8A", rule: "#CBB8EE", rowFill: "#FFFFFF", headerBg: "#FFE58F", headerInk: "#4B2E83", onAccent: "#2A2238", mark: "#7C5CFF", deco: "#CBB8EE", fontTitle: F.baloo, accents: ["#7C5CFF", "#FF8FA3", "#3AAE8C", "#E0913A", "#5A6BD6", "#B85C9E"], dayColors: ["#7C5CFF", "#FF8FA3", "#3AAE8C", "#E0913A"] },
+  skschool:   { fam: fChalk,      name: "سبورة",      bg: "#1B2B26", ink: "#F4F7F2", sub: "#A9BDB2", rule: "#33463E", rowFill: "none", headerBg: "#1B2B26", headerInk: "#F4F7F2", onAccent: "#1B2B26", mark: "#D8E6A8", deco: "#33463E", fontTitle: F.ruqaa, accents: ["#D8E6A8", "#9FD6E8", "#F5C7A9", "#E8B4D0", "#C9E4A6", "#B7C7F0"], dayColors: ["#D8E6A8", "#9FD6E8", "#F5C7A9", "#E8B4D0"] },
+  skpop:      { fam: fMosaic,     name: "فسيفساء",    bg: "#FFF8F2", ink: "#1E1A2E", sub: "#6A6480", rule: "#E6DCEF", rowFill: "#FFFFFF", headerBg: "#FF5C8A", headerInk: "#FFFFFF", onAccent: "#1E1A2E", mark: "#3AAE8C", deco: "#E6DCEF", fontTitle: F.baloo, accents: ["#FF5C8A", "#3AAE8C", "#F4A11A", "#6A5BE2", "#E0432F", "#1FA2C4"], dayColors: ["#FF5C8A", "#3AAE8C", "#F4A11A", "#6A5BE2"] },
+  skholo:     { fam: fTicket,     name: "تذكرة",      bg: "#F7F9FC", ink: "#16233A", sub: "#61708A", rule: "#D6DEEA", rowFill: "#FFFFFF", headerBg: "#16233A", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#4C9AFF", deco: "#D6DEEA", fontTitle: F.kufi, accents: ["#16233A", "#4C9AFF", "#2ED3A6", "#E0913A", "#B85C9E", "#6A5BE2"], dayColors: ["#16233A", "#4C9AFF", "#2ED3A6", "#E0913A"] }
+};
+
+export function themeName(id) { return THEMES[id] ? THEMES[id].name : id; }
+export function themeIds() { return Object.keys(THEMES); }
+export function sheet3(design, d, opts) {
+  const t = THEMES[design];
+  if (!t) return null;
+  const lay = layout(!!(opts && opts.landscape));
+  // لون ثابت لكل مادة: hash على الكود، ولو اتقابلوا في نفس الجدول بيتزحزحوا لخانة فاضية
+  const codes = [...new Set((d.blocks || []).map(b => b.code))].sort();
+  const used = new Set(); const cmap = new Map();
+  for (const c of codes) {
+    let i = hash(c) % t.accents.length, k = 0;
+    while (used.has(i) && k < t.accents.length) { i = (i + 1) % t.accents.length; k++; }
+    used.add(i); cmap.set(c, t.accents[i]);
+  }
+  const T = Object.assign({}, t, { cmap });
+  return T.fam(T, d, lay);
 }
 export default { sheet3 };
