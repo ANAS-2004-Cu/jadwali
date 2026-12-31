@@ -710,3 +710,9 @@ input[type="checkbox"] { accent-color: var(--green); }
 .theme-group:not([open]) > summary::after { content: "▸"; }
 .theme-group-count { font-size: 11px; color: var(--faint); background: var(--surface-2); border-radius: 999px; padding: 1px 6px; }
 .theme-group[open] { margin-bottom: 2px; }
+
+@font-face {
+  font-family: 'Noto Kufi Arabic';
+  src: url('fonts/noto-kufi-arabic-v27-arabic_latin-700.woff2') format('woff2');
+  font-weight: 700; font-display: swap;
+}
