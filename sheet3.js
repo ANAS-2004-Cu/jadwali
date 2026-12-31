@@ -577,8 +577,60 @@ const THEMES = {
   skholo:     { fam: fTicket,     name: "تذكرة",      bg: "#F7F9FC", ink: "#16233A", sub: "#61708A", rule: "#D6DEEA", rowFill: "#FFFFFF", headerBg: "#16233A", headerInk: "#FFFFFF", onAccent: "#FFFFFF", mark: "#4C9AFF", deco: "#D6DEEA", fontTitle: F.kufi, accents: ["#16233A", "#4C9AFF", "#2ED3A6", "#E0913A", "#B85C9E", "#6A5BE2"], dayColors: ["#16233A", "#4C9AFF", "#2ED3A6", "#E0913A"] }
 };
 
+// ===== عائلة ١٨ · الجدول العادي (نهاري/ليلي) =====
+function fPlain(t, d, lay) {
+  const gs = groups(d.blocks);
+  const X = { name: Math.round(lay.W * 0.86), time: Math.round(lay.W * 0.655), group: Math.round(lay.W * 0.465), place: Math.round(lay.W * 0.38) };
+  const ROW = 34, BAND = 38, S = 12.5;
+  const body = [];
+  const title = titleBlock(t, lay, { font: t.fontTitle, fill: t.ink, size: 17, weight: 600, top: 40, lh: 24, lines: ["جدول المحاضرات"] });
+  let y = title.bottom + 22;
+  const HY = y + 12;
+  const lab = (x, txt) => `<text x="${x}" y="${HY}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="11" font-weight="500" fill="${t.sub}">${txt}</text>`;
+  body.push(title.svg);
+  body.push(lab(lay.RIGHT - 14, "اليوم"));
+  body.push(lab(X.name, "المادة"));
+  body.push(lab(X.time, "الوقت"));
+  body.push(lab(X.group, "المجموعة"));
+  body.push(lab(X.place, "المكان"));
+  y = HY + 12;
+  body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y}" y2="${y}" stroke="${t.hair}" stroke-width="1"/>`);
+  y += 8;
+  gs.forEach(g => {
+    body.push(`<rect x="${lay.PAD}" y="${y}" width="${lay.RIGHT - lay.PAD}" height="${BAND}" fill="${t.band}"/>`);
+    body.push(`<text x="${lay.RIGHT - 14}" y="${y + BAND / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="15" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    y += BAND;
+    g.items.forEach(b => {
+      const rh = rowHeight(b, lay, ROW);
+      const acc = (t.cmap && t.cmap.get(b.code)) || courseColor(b.code, t.accents);
+      const mid = y + rh / 2;
+      body.push(`<rect x="${lay.PAD}" y="${mid - 11}" width="4" height="22" rx="2" fill="${acc}"/>`);
+      const codeW = 14 + String(b.code || "").length * S * 0.66;
+      body.push(`<text x="${X.name}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="700" fill="${acc}">${esc(b.code)}</text>`);
+      body.push(`<text x="${X.name - codeW}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="400" fill="${t.ink}">${kindLabel(b.kind)}</text>`);
+      body.push(`<text x="${X.time}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(timeRange(b.startMin, b.endMin).replace(/ – /g, " - "))}</text>`);
+      body.push(`<text x="${X.group}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(b.group || "")}</text>`);
+      const avail = X.place - lay.PAD - 18;
+      const lines = placeLines(b.place, S, avail);
+      lines.forEach((ln, i) => {
+        const ty = lines.length === 1 ? mid + S * 0.36 : mid + (i === 0 ? -1 : S + 4);
+        body.push(`<text x="${X.place}" y="${ty}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.sub}">${esc(ln)}</text>`);
+      });
+      y += rh;
+      body.push(`<line x1="${lay.PAD}" x2="${lay.RIGHT}" y1="${y}" y2="${y}" stroke="${t.hair}" stroke-width="1"/>`);
+    });
+    y += 6;
+  });
+  const h = y + 18;
+  return { w: lay.W, h, inner: `<rect width="${lay.W}" height="${h}" fill="${t.bg}"/>${body.join("")}` };
+}
+const PLAIN_LIGHT = { fam: fPlain, name: "الجدول", bg: "#F7F3EA", ink: "#17231F", sub: "#6B6A5E", hair: "#DCD6C6", band: "#EFE9DB", fontTitle: F.plex, fontUi: F.plex, accents: ["#2E7D5B", "#A2691F", "#5B5BD6", "#2F6FC4", "#6B6B2E", "#8A3E6B"], dayColors: ["#2E7D5B", "#A2691F", "#5B5BD6", "#2F6FC4"] };
+const PLAIN_DARK = { fam: fPlain, name: "ليلي", bg: "#0E1613", ink: "#F2F5F3", sub: "#93A29B", hair: "rgba(255,255,255,.13)", band: "#16211C", fontTitle: F.plex, fontUi: F.plex, accents: ["#7BD3A8", "#E0A45E", "#B9A8FF", "#7FB3FF", "#C9D86B", "#F09AC0"], dayColors: ["#7BD3A8", "#E0A45E", "#B9A8FF", "#7FB3FF"] };
+THEMES.plain = PLAIN_LIGHT;
+THEMES.plainDark = PLAIN_DARK;
+
 export function themeName(id) { return THEMES[id] ? THEMES[id].name : id; }
-export function themeIds() { return Object.keys(THEMES); }
+export function themeIds() { const ids = Object.keys(THEMES); return ["plain","plainDark",...ids.filter(i => i !== "plain" && i !== "plainDark")]; }
 export function sheet3(design, d, opts) {
   const t = THEMES[design];
   if (!t) return null;
