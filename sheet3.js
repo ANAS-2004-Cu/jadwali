@@ -2,7 +2,12 @@
 // كل واحد بيرجع SVG كامل من نفس البيانات، ومفيش أي حاجة خارجية.
 const AR = ["السبت","الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة"];
 const EN = ["SATURDAY","SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY"];
-const KIND = { lecture: "محاضرة", lab: "معمل", section: "سكشن" };
+function kindLabel(k) {
+  const s = String(k == null ? "" : k);
+  if (s === "ت" || s.includes("سكشن") || s === "section") return "سكشن";
+  if (s === "ع" || s === "م" || s.includes("معمل") || s === "lab") return "معمل";
+  return "محاضرة";
+}
 const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function hhmm(min) {
   const h = Math.floor(min / 60), m = min % 60;
@@ -38,7 +43,7 @@ const F = { plex: "IBM Plex Sans Arabic", alex: "Alexandria", kufi: "Noto Kufi A
 
 // صف واحد: شيب النوع + الكود، اسم المادة، الوقت، المجموعة، المكان — من اليمين للشمال
 function rowContent(b, mid, o) {
-  const kind = KIND[b.kind] || KIND.lecture;
+  const kind = kindLabel(b.kind);
   const tag = `${kind} ${b.code}`;
   const pillW = Math.max(74, 16 + tag.length * o.pillSize * 0.56);
   const pillX = COL.name - pillW;
@@ -71,7 +76,7 @@ function titleLines(t) {
 function renderEdit(d) {
   const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
   const ROW = 34, HEAD = 30, GAP = 20;
-  let y = 146; const body = [];
+  let y = 178; const body = [];
   const COLS = ["#B03A2E", "#16224A", "#2E6B4F", "#C08A2E"];
   gs.forEach((g, i) => {
     const c = COLS[i % COLS.length];
@@ -95,10 +100,9 @@ function renderEdit(d) {
   const head = `<rect x="13" y="13" width="${W - 26}" height="${h - 26}" fill="none" stroke="#16224A" stroke-width="1"/>
     <rect x="19" y="19" width="${W - 38}" height="${h - 38}" fill="none" stroke="#C9C0AC" stroke-width=".6"/>
     ${seal}${deco}
-    <text x="${RIGHT - 4}" y="66" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l1)}</text>
-    ${l2 ? `<text x="${RIGHT - 4}" y="101" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l2)}</text>` : ""}
-    <line x1="${PAD + 84}" x2="${RIGHT - 4}" y1="120" y2="120" stroke="#16224A" stroke-width="1.4"/>
-    <text x="${RIGHT - 4}" y="136" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="11" fill="#3A4468">${esc(d.subtitle || "")}</text>`;
+    <text x="${RIGHT - 4}" y="60" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l1)}</text>
+    ${l2 ? `<text x="${RIGHT - 4}" y="100" text-anchor="start" direction="rtl" font-family="${F.alex}" font-size="31" font-weight="700" fill="#16224A">${esc(l2)}</text>` : ""}
+    <line x1="${PAD + 84}" x2="${RIGHT - 4}" y1="144" y2="144" stroke="#16224A" stroke-width="1.4"/>`;
   const foot = `<line x1="${PAD}" x2="${RIGHT}" y1="${h - 34}" y2="${h - 34}" stroke="#16224A" stroke-width="1"/>
     <text x="${RIGHT}" y="${h - 20}" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="9" fill="#6B6A5E">جدولي · ${esc(d.title || "")}</text>
     <text x="${PAD}" y="${h - 20}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="9" fill="#6B6A5E">${(d.blocks || []).length} SLOTS</text>`;
@@ -108,7 +112,7 @@ function renderEdit(d) {
 function renderNeon(d) {
   const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
   const CARD = 40, GAPR = 6, HEADH = 32, GAPD = 26;
-  let y = 186; const body = []; const segs = [];
+  let y = 214; const body = []; const segs = [];
   const DAYC = ["#FF6B8A", "#38BDF8", "#34D399", "#FBBF24"];
   const pills = [];
   gs.forEach((g, i) => {
@@ -145,17 +149,15 @@ function renderNeon(d) {
     <filter id="glow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>`;
   const head = `<rect width="${W}" height="${h}" fill="#0B0714"/><rect width="${W}" height="${h}" fill="url(#halo)"/>${grid}${spine}
-    <text x="${RIGHT}" y="74" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l1)}</text>
-    ${l2 ? `<text x="${RIGHT}" y="110" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l2)}</text>` : ""}
-    <rect x="${RIGHT - 300}" y="138" width="300" height="24" rx="12" fill="rgba(124,58,237,.16)" stroke="rgba(167,139,250,.55)"/>
-    <text x="${RIGHT - 14}" y="154" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="11" fill="#D9D0F5">${esc(d.subtitle || "")}</text>`;
+    <text x="${RIGHT}" y="70" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l1)}</text>
+    ${l2 ? `<text x="${RIGHT}" y="108" text-anchor="start" direction="rtl" font-family="${F.kufi}" font-size="29" font-weight="700" fill="url(#tg)" filter="url(#glow)">${esc(l2)}</text>` : ""}`;
   return { w: W, h, inner: `${defs}<rect width="${W}" height="${h}" fill="#0B0714"/>${head}${body.join("")}` };
 }
 // ===== ٣ · ملصق الحرم =====
 function renderPoster(d) {
   const gs = groups(d.blocks), l1 = "جدول المحاضرات", l2 = "الأسبوعي";
   const ROW = 36, HEADH = 30, GAP = 18;
-  let y = 200; const body = [];
+  let y = 218; const body = [];
   gs.forEach((g, i) => {
     body.push(`<rect x="${PAD}" y="${y}" width="${RIGHT - PAD}" height="${HEADH}" fill="#111"/>`);
     body.push(`<rect x="${PAD}" y="${y}" width="6" height="${HEADH}" fill="#E23A16"/>`);
@@ -172,12 +174,10 @@ function renderPoster(d) {
   });
   const h = y + 52;
   const head = `<rect width="${W}" height="${h}" fill="#FFFFFF"/>
-    <text x="${RIGHT}" y="80" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="46" font-weight="800" fill="#111">${esc(l1)}</text>
+    <text x="${RIGHT}" y="74" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="46" font-weight="800" fill="#111">${esc(l1)}</text>
     ${l2 ? `<text x="${RIGHT}" y="124" text-anchor="start" direction="rtl" font-family="${F.baloo}" font-size="46" font-weight="800" fill="#111">${esc(l2)}</text>` : ""}
-    <line x1="${PAD}" x2="${RIGHT}" y1="146" y2="146" stroke="#111" stroke-width="3"/>
-    <text x="${RIGHT}" y="134" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="11" fill="#111" opacity="0">${esc(d.subtitle || "")}</text>
-    <text x="${PAD}" y="176" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="11" font-weight="600" letter-spacing="1.6" fill="#E23A16">${esc(d.issued || "")}</text>
-    <text x="${RIGHT}" y="176" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="12" fill="#111">${esc(d.subtitle || "")}</text>`;
+    <line x1="${PAD}" x2="${RIGHT}" y1="168" y2="168" stroke="#111" stroke-width="3"/>
+    <text x="${PAD}" y="194" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="11" font-weight="600" letter-spacing="1.6" fill="#E23A16">${esc(d.issued || "")}</text>`;
   const foot = `<text x="${RIGHT}" y="${h - 18}" text-anchor="start" direction="rtl" font-family="${F.plex}" font-size="9.5" fill="#111">جدولي · ${esc(d.title || "")}</text>
     <text x="${PAD}" y="${h - 18}" text-anchor="start" direction="ltr" font-family="${F.plex}" font-size="9.5" fill="#111">${(d.blocks || []).length} SLOTS · ${new Set((d.blocks || []).map(b => b.code)).size} COURSES</text>`;
   return { w: W, h, inner: `${head}${body.join("")}${foot}` };
