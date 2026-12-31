@@ -608,7 +608,7 @@ function fPlain(t, d, lay) {
       const codeW = 14 + String(b.code || "").length * S * 0.66;
       body.push(`<text x="${X.name}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="700" fill="${acc}">${esc(b.code)}</text>`);
       body.push(`<text x="${X.name - codeW}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="400" fill="${t.ink}">${kindLabel(b.kind)}</text>`);
-      body.push(`<text x="${X.time}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin).replace(/ – /g, " - ") + "\u2069")}</text>`);
+      body.push(`<text x="${X.time}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(timeRange(b.startMin, b.endMin).replace(/ – /g, " - "))}</text>`);
       body.push(`<text x="${X.group}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(b.group || "")}</text>`);
       const avail = X.place - lay.PAD - 18;
       const lines = placeLines(b.place, S, avail);
@@ -669,7 +669,7 @@ function rotatedSheet(t, d, plain) {
         body.push(`<rect x="${x0}" y="${y + 6}" width="4" height="${cardH - 12}" rx="2" fill="${acc}"/>`);
         body.push(`<text x="${x0 + colW - P - 8}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="10.5" font-weight="700" fill="${acc}">${esc(b.code)}</text>`);
         body.push(`<text x="${x0 + colW - P - 8 - (14 + String(b.code || "").length * 10.5 * 0.66)}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="10.5" font-weight="400" fill="${t.ink}">${kindLabel(b.kind)}</text>`);
-        body.push(`<text x="${x0 + colW - P - 8}" y="${y + 37}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin).replace(/ – /g, " - ") + "\u2069")}</text>`);
+        body.push(`<text x="${x0 + colW - P - 8}" y="${y + 37}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(timeRange(b.startMin, b.endMin))}</text>`);
         body.push(`<text x="${x0 + colW - P - 8}" y="${y + 53}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("مجموعة " + (b.group || ""))}</text>`);
         lines.forEach((ln, k) => body.push(`<text x="${x0 + colW - P - 8}" y="${y + 69 + k * 15}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.sub}">${esc(ln)}</text>`));
         y += cardH;
@@ -682,7 +682,7 @@ function rotatedSheet(t, d, plain) {
         if (t.pillStyle === "fill") body.push(`<rect x="${px}" y="${y + 10}" width="${pw}" height="18" rx="${t.pillR || 3}" fill="${acc}"/>`);
         else body.push(`<rect x="${px}" y="${y + 10}" width="${pw}" height="18" rx="${t.pillR || 3}" fill="none" stroke="${acc}" stroke-width="1.1"/>`);
         body.push(`<text x="${px + pw / 2}" y="${y + 23}" text-anchor="middle" direction="rtl" font-family="${t.fontUi}" font-size="10" font-weight="700" fill="${t.pillStyle === "fill" ? t.onAccent : acc}">${esc(tag)}</text>`);
-        body.push(`<text x="${x0 + colW - P}" y="${y + 45}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin) + "\u2069")}</text>`);
+        body.push(`<text x="${x0 + colW - P}" y="${y + 45}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(timeRange(b.startMin, b.endMin))}</text>`);
         body.push(`<text x="${x0 + colW - P}" y="${y + 61}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("مجموعة " + (b.group || ""))}</text>`);
         lines.forEach((ln, k) => body.push(`<text x="${x0 + colW - P}" y="${y + 77 + k * 15}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.sub}">${esc(ln)}</text>`));
         y += cardH + CARDGAP;
