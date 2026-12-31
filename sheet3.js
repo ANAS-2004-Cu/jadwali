@@ -608,7 +608,7 @@ function fPlain(t, d, lay) {
       const codeW = 14 + String(b.code || "").length * S * 0.66;
       body.push(`<text x="${X.name}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="700" fill="${acc}">${esc(b.code)}</text>`);
       body.push(`<text x="${X.name - codeW}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" font-weight="400" fill="${t.ink}">${kindLabel(b.kind)}</text>`);
-      body.push(`<text x="${X.time}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(timeRange(b.startMin, b.endMin).replace(/ – /g, " - "))}</text>`);
+      body.push(`<text x="${X.time}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin).replace(/ – /g, " - ") + "\u2069")}</text>`);
       body.push(`<text x="${X.group}" y="${mid + S * 0.36}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc(b.group || "")}</text>`);
       const avail = X.place - lay.PAD - 18;
       const lines = placeLines(b.place, S, avail);
@@ -629,6 +629,71 @@ const PLAIN_DARK = { fam: fPlain, name: "ليلي", bg: "#0E1613", ink: "#F2F5F3
 THEMES.plain = PLAIN_LIGHT;
 THEMES.plainDark = PLAIN_DARK;
 
+// ===== التصدير الأفقي: الجدول بيدور — الأيام أعمدة والمواعيد تحت بعضها =====
+function rotatedSheet(t, d, plain) {
+  const gs = groups(d.blocks);
+  const W = 1180, PAD = 34, RIGHT = W - PAD;
+  const n = Math.max(gs.length, 1);
+  const GAP = 12;
+  const avail = RIGHT - PAD - GAP * (n - 1);
+  let need = 0;
+  gs.forEach(g => g.items.forEach(b => {
+    const w = Math.max(tw(timeRange(b.startMin, b.endMin), 11), tw(b.place || "", 11), tw(`${kindLabel(b.kind)} ${b.code}`, 10.5)) + 34;
+    need = Math.max(need, w);
+  }));
+  const colW = Math.max(Math.min(need, 230), Math.floor(avail / n));
+  const HEAD = 44, CARDGAP = 10;
+  const title = titleBlock(t, { W, PAD, RIGHT }, { font: t.fontTitle, fill: t.ink, size: 20, weight: 700, top: 42, lh: 28, lines: ["جدول المحاضرات"] });
+  const top = title.bottom + 20;
+  const body = [title.svg];
+  const S = 11, P = 12;
+  let maxBottom = top;
+  gs.forEach((g, i) => {
+    const x0 = RIGHT - (i + 1) * colW - i * GAP;   // من اليمين للشمال
+    const dc = t.dayColors[i % t.dayColors.length];
+    // رأس اليوم
+    if (plain) {
+      body.push(`<rect x="${x0}" y="${top}" width="${colW}" height="${HEAD}" fill="${t.band}"/>`);
+      body.push(`<text x="${x0 + colW - P}" y="${top + HEAD / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="15" font-weight="700" fill="${t.ink}">${AR[g.day - 1]}</text>`);
+    } else {
+      body.push(`<rect x="${x0}" y="${top}" width="${colW}" height="${HEAD}" rx="${t.headerRadius || 4}" fill="${dc}"/>`);
+      body.push(`<text x="${x0 + colW - P}" y="${top + HEAD / 2 + 6}" text-anchor="start" direction="rtl" font-family="${t.fontTitle}" font-size="15" font-weight="700" fill="${t.headerInk}">${AR[g.day - 1]}</text>`);
+    }
+    let y = top + HEAD + (plain ? 0 : 10);
+    g.items.forEach(b => {
+      const acc = (t.cmap && t.cmap.get(b.code)) || courseColor(b.code, t.accents);
+      const inner = colW - P * 2 - 8;
+      const lines = placeLines(b.place, S, inner);
+      const cardH = 26 + 16 + 16 + lines.length * 15 + 10;
+      if (plain) {
+        body.push(`<rect x="${x0}" y="${y + 6}" width="4" height="${cardH - 12}" rx="2" fill="${acc}"/>`);
+        body.push(`<text x="${x0 + colW - P - 8}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="10.5" font-weight="700" fill="${acc}">${esc(b.code)}</text>`);
+        body.push(`<text x="${x0 + colW - P - 8 - (14 + String(b.code || "").length * 10.5 * 0.66)}" y="${y + 20}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="10.5" font-weight="400" fill="${t.ink}">${kindLabel(b.kind)}</text>`);
+        body.push(`<text x="${x0 + colW - P - 8}" y="${y + 37}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin).replace(/ – /g, " - ") + "\u2069")}</text>`);
+        body.push(`<text x="${x0 + colW - P - 8}" y="${y + 53}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("مجموعة " + (b.group || ""))}</text>`);
+        lines.forEach((ln, k) => body.push(`<text x="${x0 + colW - P - 8}" y="${y + 69 + k * 15}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.sub}">${esc(ln)}</text>`));
+        y += cardH;
+        body.push(`<line x1="${x0}" x2="${x0 + colW}" y1="${y}" y2="${y}" stroke="${t.hair}" stroke-width="1"/>`);
+      } else {
+        body.push(`<rect x="${x0}" y="${y}" width="${colW}" height="${cardH}" rx="${t.cardRadius || 6}" fill="${t.rowFill}" stroke="${t.rule}" stroke-width="1"/>`);
+        const tag = `${kindLabel(b.kind)} ${b.code}`;
+        const pw = Math.min(colW - P * 2, Math.max(64, 16 + tw(tag, 10)));
+        const px = x0 + colW - P - pw;
+        if (t.pillStyle === "fill") body.push(`<rect x="${px}" y="${y + 10}" width="${pw}" height="18" rx="${t.pillR || 3}" fill="${acc}"/>`);
+        else body.push(`<rect x="${px}" y="${y + 10}" width="${pw}" height="18" rx="${t.pillR || 3}" fill="none" stroke="${acc}" stroke-width="1.1"/>`);
+        body.push(`<text x="${px + pw / 2}" y="${y + 23}" text-anchor="middle" direction="rtl" font-family="${t.fontUi}" font-size="10" font-weight="700" fill="${t.pillStyle === "fill" ? t.onAccent : acc}">${esc(tag)}</text>`);
+        body.push(`<text x="${x0 + colW - P}" y="${y + 45}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("\u2066" + timeRange(b.startMin, b.endMin) + "\u2069")}</text>`);
+        body.push(`<text x="${x0 + colW - P}" y="${y + 61}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.ink}">${esc("مجموعة " + (b.group || ""))}</text>`);
+        lines.forEach((ln, k) => body.push(`<text x="${x0 + colW - P}" y="${y + 77 + k * 15}" text-anchor="start" direction="rtl" font-family="${t.fontUi}" font-size="${S}" fill="${t.sub}">${esc(ln)}</text>`));
+        y += cardH + CARDGAP;
+      }
+    });
+    maxBottom = Math.max(maxBottom, y);
+  });
+  const h = maxBottom + 26;
+  return { w: W, h, inner: `<rect width="${W}" height="${h}" fill="${t.bg}"/>${body.join("")}` };
+}
+
 export function themeName(id) { return THEMES[id] ? THEMES[id].name : id; }
 export function themeIds() { const ids = Object.keys(THEMES); return ["plain","plainDark",...ids.filter(i => i !== "plain" && i !== "plainDark")]; }
 export function sheet3(design, d, opts) {
@@ -643,7 +708,8 @@ export function sheet3(design, d, opts) {
     while (used.has(i) && k < t.accents.length) { i = (i + 1) % t.accents.length; k++; }
     used.add(i); cmap.set(c, t.accents[i]);
   }
-  const T = Object.assign({}, t, { cmap });
+  const T = Object.assign({}, t, { cmap, pillStyle: t.pill || (t.fam === fPlain ? "none" : "outline"), pillR: 3, onAccent: t.onAccent || "#FFFFFF", cardRadius: 6 });
+  if (lay.landscape) return rotatedSheet(T, d, T.fam === fPlain);
   return T.fam(T, d, lay);
 }
 export default { sheet3 };
